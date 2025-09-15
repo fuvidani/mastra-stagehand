@@ -1,6 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { sessionManager } from "../../lib/stage-hand";
+import { z as z3 } from "zod/v3";
 
 export const pageExtractTool = createTool({
   id: "web-extract",
@@ -14,7 +15,7 @@ export const pageExtractTool = createTool({
       .string()
       .describe('What to extract (e.g., "extract all product prices")'),
     schema: z
-      .record(z.any())
+      .record(z.any(), z.any())
       .optional()
       .describe("Zod schema definition for data extraction"),
     useTextExtract: z
@@ -67,10 +68,14 @@ const performWebExtraction = async (
         console.log(`Extracting with instruction: ${instruction}`);
 
         // Create a default schema if none is provided from Mastra Agent
-        const finalSchemaObj = schemaObj || { content: z.string() };
+        // const finalSchemaObj = schemaObj || { content: z.string() };
 
         try {
-          const schema = z.object(finalSchemaObj);
+          const schema = z3.object(
+            schemaObj || {
+              content: z3.string(),
+            }
+          );
 
           const result = await page.extract({
             instruction,
