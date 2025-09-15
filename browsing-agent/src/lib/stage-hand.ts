@@ -1,4 +1,4 @@
-import { Stagehand } from '@browserbasehq/stagehand';
+import { Stagehand } from "@browserbasehq/stagehand";
 
 class StagehandSessionManager {
   private static instance: StagehandSessionManager;
@@ -6,6 +6,19 @@ class StagehandSessionManager {
   private initialized = false;
   private lastUsed = Date.now();
   private readonly sessionTimeout = 10 * 60 * 1000; // 10 minutes
+  private readonly stagehandConfig: ConstructorParameters<typeof Stagehand>[0] =
+    process.env.BROWSERBASE_ENV === "LOCAL"
+      ? {
+          env: "LOCAL",
+          localBrowserLaunchOptions: {
+            cdpUrl: process.env.BROWSER_LOCAL_CDP_URL,
+          },
+        }
+      : {
+          env: "BROWSERBASE",
+          projectId: process.env.BROWSERBASE_PROJECT_ID,
+          apiKey: process.env.BROWSERBASE_API_KEY,
+        };
 
   private constructor() {
     // Schedule session cleanup to prevent memory leaks
@@ -31,44 +44,38 @@ class StagehandSessionManager {
     try {
       // Initialize if not already initialized
       if (!this.stagehand || !this.initialized) {
-        console.log('Creating new Stagehand instance');
-        this.stagehand = new Stagehand({
-          apiKey: process.env.BROWSERBASE_API_KEY!,
-          projectId: process.env.BROWSERBASE_PROJECT_ID!,
-          env: 'BROWSERBASE',
-        });
+        console.log("Creating new Stagehand instance");
+        this.stagehand = new Stagehand(this.stagehandConfig);
 
         try {
-          console.log('Initializing Stagehand...');
+          console.log("Initializing Stagehand...");
           await this.stagehand.init();
-          console.log('Stagehand initialized successfully');
+          console.log("Stagehand initialized successfully");
           this.initialized = true;
           return this.stagehand;
         } catch (initError) {
-          console.error('Failed to initialize Stagehand:', initError);
+          console.error("Failed to initialize Stagehand:", initError);
           throw initError;
         }
       }
 
       try {
         const title = await this.stagehand.page.evaluate(() => document.title);
-        console.log('Session check successful, page title:', title);
+        console.log("Session check successful, page title:", title);
         return this.stagehand;
       } catch (error) {
         // If we get an error indicating the session is invalid, reinitialize
-        console.error('Session check failed:', error);
+        console.error("Session check failed:", error);
         if (
           error instanceof Error &&
-          (error.message.includes('Target page, context or browser has been closed') ||
-            error.message.includes('Session expired') ||
-            error.message.includes('context destroyed'))
+          (error.message.includes(
+            "Target page, context or browser has been closed"
+          ) ||
+            error.message.includes("Session expired") ||
+            error.message.includes("context destroyed"))
         ) {
-          console.log('Browser session expired, reinitializing Stagehand...');
-          this.stagehand = new Stagehand({
-            apiKey: process.env.BROWSERBASE_API_KEY!,
-            projectId: process.env.BROWSERBASE_PROJECT_ID!,
-            env: 'BROWSERBASE',
-          });
+          console.log("Browser session expired, reinitializing Stagehand...");
+          this.stagehand = new Stagehand(this.stagehandConfig);
           await this.stagehand.init();
           this.initialized = true;
           return this.stagehand;
@@ -79,7 +86,9 @@ class StagehandSessionManager {
       this.initialized = false;
       this.stagehand = null;
       const errorMsg = error instanceof Error ? error.message : String(error);
-      throw new Error(`Failed to initialize/reinitialize Stagehand: ${errorMsg}`);
+      throw new Error(
+        `Failed to initialize/reinitialize Stagehand: ${errorMsg}`
+      );
     }
   }
 
@@ -91,7 +100,7 @@ class StagehandSessionManager {
 
     const now = Date.now();
     if (now - this.lastUsed > this.sessionTimeout) {
-      console.log('Cleaning up idle Stagehand session');
+      console.log("Cleaning up idle Stagehand session");
       try {
         await this.stagehand.close();
       } catch (error) {
